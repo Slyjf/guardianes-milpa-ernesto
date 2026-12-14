@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#14200f">
+<title>Guardianes de la Milpa</title>
+<style>
+  /* ===== Paleta y estilos generales ===== */
+  :root {
+    --fondo: #14200f;
+    --panel: #2b3a22;
+    --panel-oscuro: #1a2614;
+    --acento: #f5c542;
+    --texto: #fdf6e3;
+    --rojo: #e8553d;
+    --verde: #7bc950;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100%;
+    background: var(--fondo);
+    color: var(--texto);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #app {
+    width: 100%;
+    max-width: 1100px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+  }
+  /* ===== Barra superior ===== */
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 6px 10px;
+  }
+  header h1 { font-size: 1.1rem; color: var(--acento); letter-spacing: .5px; }
+  .stats { display: flex; gap: 6px; flex-wrap: wrap; font-weight: 700; font-size: .9rem; }
+  .stat { background: var(--panel-oscuro); padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  /* ===== Lienzo del juego ===== */
+  #wrap {
+    position: relative;
+    width: min(100%, calc((100vh - 200px) * 1.6));
+    min-width: min(100%, 320px);
+    margin: 0 auto;
+    aspect-ratio: 16 / 10;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 6px 20px #0008;
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+  /* ===== Pantallas superpuestas (inicio, victoria, derrota) ===== */
+  .capa {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: #0d1509d9;
+    padding: 12px;
+    overflow-y: auto;
+  }
+  .capa.oculta { display: none; }
+  .tarjeta {
+    background: var(--panel);
+    border: 3px solid var(--acento);
+    border-radius: 18px;
+    padding: 16px 20px;
+    max-width: 540px;
+    text-align: center;
+    box-shadow: 0 10px 30px #000a;
+    margin: auto;
+  }
+  .tarjeta h2 { color: var(--acento); font-size: 1.6rem; margin-bottom: 6px; }
+  .tarjeta p { margin: 6px 0; line-height: 1.35; font-size: .92rem; }
+  .tarjeta ul { text-align: left; margin: 8px 0 12px 18px; font-size: .85rem; line-height: 1.45; }
+  .emoji-grande { font-size: 2.4rem; }
+  /* ===== Botones ===== */
+  button {
+    font: inherit; cursor: pointer; border: none; border-radius: 10px;
+    padding: 8px 12px; font-weight: 700;
+    background: #3f5530; color: var(--texto);
+    transition: transform .08s, filter .15s, background .15s;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+  button:active:not(:disabled) { transform: scale(.96); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.principal { background: var(--acento); color: #2b2000; }
+  button.peligro { background: var(--rojo); }
+  button.encendido { background: #6b8f3a; outline: 2px solid var(--acento); }
+  /* ===== Panel inferior ===== */
+  .fila { display: flex; flex-wrap: wrap; gap: 6px; background: var(--panel); border-radius: 12px; padding: 6px; }
+  .torre-btn {
+    flex: 1 1 110px;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+    padding: 6px 4px;
+    border: 2px solid transparent;
+  }
+  .torre-btn .ico { font-size: 1.4rem; line-height: 1; }
+  .torre-btn small { font-weight: 400; opacity: .85; font-size: .72rem; }
+  .torre-btn.activa { border-color: var(--acento); background: #55702f; }
+  #info {
+    flex: 1 1 100%;
+    min-height: 44px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+    background: var(--panel-oscuro); border-radius: 10px; padding: 6px 10px; font-size: .85rem;
+  }
+  #info .acciones { display: flex; gap: 6px; }
+  .controles button { flex: 1 1 auto; }
+  #toast {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+    background: #000c; padding: 6px 14px; border-radius: 999px;
+    font-weight: 700; font-size: .85rem;
+    opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap;
+  }
+  #toast.visible { opacity: 1; }
+  @media (max-width: 600px) {
+    header h1 { font-size: .95rem; }
+    .stats { font-size: .78rem; }
+    .torre-btn small { display: none; }
+    button { padding: 7px 8px; font-size: .85rem; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🌽 Guardianes de la Milpa</h1>
+    <div class="stats">
+      <span class="stat" title="Mazorcas que quedan en el troje">🌽 <span id="vidas">20</span></span>
+      <span class="stat" title="Granos de oro para construir">🪙 <span id="oro">0</span></span>
+      <span class="stat">🌊 Oleada <span id="oleada">0</span>/10</span>
+      <span class="stat" title="Oleada máxima superada">🏆 <span id="record">0</span></span>
+    </div>
+  </header>
+
+  <div id="wrap">
+    <canvas id="lienzo" aria-label="Tablero del juego"></canvas>
+    <div id="toast"></div>
+
+    <!-- Pantalla de inicio -->
+    <div class="capa" id="pantalla-inicio">
+      <div class="tarjeta">
+        <div class="emoji-grande">🌽🐦</div>
+        <h2>Guardianes de la Milpa</h2>
+        <p>Las plagas bajan por la vereda de la milpa rumbo al troje donde guardamos el maíz. Cada plaga que entra se come mazorcas. ¡Defiende la cosecha!</p>
+        <ul>
+          <li>Elige una defensa abajo y toca la <b>hierba</b> para construirla.</li>
+          <li>Toca una defensa ya construida para ver su alcance, <b>mejorarla</b> (2 veces) o <b>venderla</b> al 50 %.</li>
+          <li>Pulsa <b>Iniciar oleada</b> cuando estés listo. Son 10 oleadas.</li>
+          <li>Los chapulines vuelan desde la oleada 6: la fumigadora no los alcanza.</li>
+        </ul>
+        <p>Récord: oleada <b id="record-inicio">0</b></p>
+        <button class="principal" id="btn-jugar">¡A defender la milpa!</button>
+      </div>
+    </div>
+
+    <!-- Pantalla de fin de partida -->
+    <div class="capa oculta" id="pantalla-fin">
+      <div class="tarjeta">
+        <div class="emoji-grande" id="fin-emoji">🎉</div>
+        <h2 id="fin-titulo">¡Victoria!</h2>
+        <p id="fin-texto"></p>
+        <p>Récord: oleada <b id="record-fin">0</b></p>
+        <button class="principal" id="btn-otra">Jugar otra vez</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <div class="fila" id="tienda"></div>
+    <div class="fila">
+      <div id="info"></div>
+    </div>
+    <div class="fila controles">
+      <button class="principal" id="btn-oleada">▶ Iniciar oleada</button>
+      <button id="btn-velocidad" title="Velocidad x2">⏩ x2</button>
+      <button id="btn-pausa" title="Pausa">⏸ Pausa</button>
+      <button id="btn-sonido" title="Sonido">🔊</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   GUARDIANES DE LA MILPA
+   Juego de defensa de torres hecho con HTML5 Canvas y JavaScript puro.
+   Todo (gráficos y sonidos) se dibuja y se genera por código.
+   ===================================================================== */
+
+// ---------- Configuración general del tablero ----------
+const COLUMNAS = 16;
+const FILAS = 10;
+const CASILLA = 60;                 // tamaño lógico de cada casilla en píxeles
+const ANCHO = COLUMNAS * CASILLA;   // 960
+const ALTO = FILAS * CASILLA;       // 600
+const VIDAS_INICIALES = 20;
+const ORO_INICIAL = 150;
+const TOTAL_OLEADAS = 10;
+const CLAVE_RECORD = 'guardianesMilpa.record';
+
+// Camino en zigzag: puntos de giro en coordenadas de casilla [columna, fila].
+// Empieza fuera del mapa a la izquierda y termina en el troje.
+const RUTA = [[-1, 1], [12, 1], [12, 4], [3, 4], [3, 8], [15, 8]];
+
+// ---------- Tipos de plagas ----------
+// vel = casillas por segundo; oro = recompensa al eliminarla; dano = mazorcas que se come.
+const PLAGAS = {
+  cogollero: { nombre: 'Gusano cogollero', vida: 30,  vel: 1.9,  oro: 4,  dano: 1, radio: 12, vuela: false },
+  tizon:     { nombre: 'Tizón',            vida: 110, vel: 0.75, oro: 8,  dano: 2, radio: 17, vuela: false },
+  chapulin:  { nombre: 'Chapulín',         vida: 55,  vel: 1.35, oro: 7,  dano: 1, radio: 14, vuela: true  },
+};
+
+// ---------- Tipos de defensas ----------
+// Cada defensa tiene 3 niveles (base + 2 mejoras).
+const DEFENSAS = {
+  torogoz: {
+    nombre: 'Torogoz guardián', icono: '🐦', coste: 50, mejoras: [45, 80],
+    descripcion: 'Disparo rápido, poco daño. Alcanza a los que vuelan.',
+    aire: true, tierra: true,
+    niveles: [
+      { dano: 9,  alcance: 2.6, cadencia: 0.50 },
+      { dano: 18, alcance: 2.9, cadencia: 0.42 },
+      { dano: 32, alcance: 3.2, cadencia: 0.34 },
+    ],
+  },
+  fumigadora: {
+    nombre: 'Fumigadora de neem', icono: '💨', coste: 80, mejoras: [65, 110],
+    descripcion: 'Daño en área. No alcanza a los que vuelan.',
+    aire: false, tierra: true,
+    niveles: [
+      { dano: 20, alcance: 2.1, cadencia: 1.5,  area: 1.1 },
+      { dano: 38, alcance: 2.3, cadencia: 1.35, area: 1.25 },
+      { dano: 70, alcance: 2.5, cadencia: 1.2,  area: 1.4 },
+    ],
+  },
+  melaza: {
+    nombre: 'Trampa de melaza', icono: '🍯', coste: 60, mejoras: [50, 85],
+    descripcion: 'Ralentiza a las plagas con melaza pegajosa.',
+    aire: true, tierra: true,
+    niveles: [
+      { dano: 3, alcance: 2.2, cadencia: 1.0, lento: 0.40, duracion: 1.6 },
+      { dano: 5, alcance: 2.4, cadencia: 0.9, lento: 0.50, duracion: 2.0 },
+      { dano: 8, alcance: 2.6, cadencia: 0.8, lento: 0.60, duracion: 2.4 },
+    ],
+  },
+};
+
+// ---------- Oleadas (dificultad creciente) ----------
+const OLEADAS = [
+  { cogollero: 8, separacion: 0.9 },
+  { cogollero: 12, tizon: 2, separacion: 0.85 },
+  { cogollero: 12, tizon: 4, separacion: 0.8 },
+  { cogollero: 16, tizon: 6, separacion: 0.75 },
+  { cogollero: 16, tizon: 9, separacion: 0.7 },
+  { cogollero: 14, tizon: 7, chapulin: 6, separacion: 0.65 },
+  { cogollero: 18, tizon: 9, chapulin: 9, separacion: 0.6 },
+  { cogollero: 20, tizon: 11, chapulin: 11, separacion: 0.55 },
+  { cogollero: 24, tizon: 13, chapulin: 13, separacion: 0.5 },
+  { cogollero: 26, tizon: 18, chapulin: 14, separacion: 0.45 },
+];
+
+/* =====================================================================
+   CÁLCULO DEL CAMINO
+   ===================================================================== */
+const casillasCamino = new Set();            // casillas "c,f" ocupadas por el camino
+const puntosRuta = RUTA.map(([c, f]) => ({ x: (c + 0.5) * CASILLA, y: (f + 0.5) * CASILLA }));
+const tramos = [];                           // tramos con su longitud acumulada
+let largoRuta = 0;
+
+(function prepararCamino() {
+  for (let i = 0; i < RUTA.length - 1; i++) {
+    const [c1, f1] = RUTA[i];
+    const [c2, f2] = RUTA[i + 1];
+    const pasoC = Math.sign(c2 - c1);
+    const pasoF = Math.sign(f2 - f1);
+    let c = c1, f = f1;
+    while (true) {
+      if (c >= 0 && c < COLUMNAS && f >= 0 && f < FILAS) casillasCamino.add(c + ',' + f);
+      if (c === c2 && f === f2) break;
+      c += pasoC; f += pasoF;
+    }
+    const a = puntosRuta[i], b = puntosRuta[i + 1];
+    const largo = Math.hypot(b.x - a.x, b.y - a.y);
+    tramos.push({ a, b, inicio: largoRuta, largo });
+    largoRuta += largo;
+  }
+})();
+
+// Devuelve la posición (x, y) y el ángulo a una distancia "d" del inicio del camino.
+function posicionEnRuta(d) {
+  d = Math.max(0, Math.min(d, largoRuta));
+  for (const t of tramos) {
+    if (d <= t.inicio + t.largo) {
+      const k = (d - t.inicio) / t.largo;
+      return {
+        x: t.a.x + (t.b.x - t.a.x) * k,
+        y: t.a.y + (t.b.y - t.a.y) * k,
+        ang: Math.atan2(t.b.y - t.a.y, t.b.x - t.a.x),
+      };
+    }
+  }
+  const ultimo = puntosRuta[puntosRuta.length - 1];
+  return { x: ultimo.x, y: ultimo.y, ang: 0 };
+}
+
+// Decoración fija del césped (matitas y flores) generada con una semilla para que no cambie.
+const decoracion = [];
+(function prepararDecoracion() {
+  let semilla = 7;
+  const azar = () => (semilla = (semilla * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 90; i++) {
+    const x = azar() * ANCHO, y = azar() * ALTO;
+    const c = Math.floor(x / CASILLA), f = Math.floor(y / CASILLA);
+    if (casillasCamino.has(c + ',' + f)) continue;
+    decoracion.push({ x, y, tipo: azar() < 0.75 ? 'mata' : 'flor', tono: azar() });
+  }
+})();
+
+/* =====================================================================
+   ESTADO DEL JUEGO
+   ===================================================================== */
+const juego = {
+  estado: 'inicio',      // 'inicio' | 'jugando' | 'fin'
+  vidas: VIDAS_INICIALES,
+  oro: ORO_INICIAL,
+  oleada: 0,             // oleadas ya superadas
+  oleadaActiva: false,
+  cola: [],              // plagas pendientes de salir en la oleada actual
+  temporizadorCola: 0,
+  plagas: [],
+  defensas: new Map(),   // clave "c,f" -> defensa
+  proyectiles: [],
+  particulas: [],
+  textos: [],            // números flotantes
+  velocidad: 1,
+  pausa: false,
+  aConstruir: null,      // tipo de defensa elegido en la tienda
+  seleccion: null,       // defensa seleccionada en el mapa
+  cursor: null,          // casilla bajo el ratón {c, f}
+  tiempo: 0,             // reloj del juego (para animaciones)
+  record: Number(localStorage.getItem(CLAVE_RECORD) || 0),
+};
+
+/* =====================================================================
+   SONIDO (Web Audio API, sin archivos externos)
+   ===================================================================== */
+let ctxAudio = null;
+let sonidoActivo = true;
+const ultimoSonido = {};
+
+function activarAudio() {
+  if (!ctxAudio) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) ctxAudio = new AC();
+  }
+  if (ctxAudio && ctxAudio.state === 'suspended') ctxAudio.resume();
+}
+
+// Genera un tono simple con caída de volumen.
+function tono(frec, dur, forma = 'square', vol = 0.06, frecFinal = null, retraso = 0) {
+  if (!sonidoActivo || !ctxAudio) return;
+  const t = ctxAudio.currentTime + retraso;
+  const osc = ctxAudio.createOscillator();
+  const gan = ctxAudio.createGain();
+  osc.type = forma;
+  osc.frequency.setValueAtTime(frec, t);
+  if (frecFinal) osc.frequency.exponentialRampToValueAtTime(frecFinal, t + dur);
+  gan.gain.setValueAtTime(vol, t);
+  gan.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(gan).connect(ctxAudio.destination);
+  osc.start(t);
+  osc.stop(t + dur + 0.02);
+}
+
+// Ruido blanco corto (para la fumigadora y la lluvia).
+function ruido(dur, vol = 0.05) {
+  if (!sonidoActivo || !ctxAudio) return;
+  const muestras = Math.floor(ctxAudio.sampleRate * dur);
+  const buffer = ctxAudio.createBuffer(1, muestras, ctxAudio.sampleRate);
+  const datos = buffer.getChannelData(0);
+  for (let i = 0; i < muestras; i++) datos[i] = (Math.random() * 2 - 1) * (1 - i / muestras);
+  const fuente = ctxAudio.createBufferSource();
+  const gan = ctxAudio.createGain();
+  gan.gain.value = vol;
+  fuente.buffer = buffer;
+  fuente.connect(gan).connect(ctxAudio.destination);
+  fuente.start();
+}
+
+// Evita que un mismo sonido se repita demasiadas veces seguidas.
+function sonar(nombre, accion, minimo = 0.05) {
+  if (!ctxAudio) return;
+  const ahora = ctxAudio.currentTime;
+  if (ultimoSonido[nombre] && ahora - ultimoSonido[nombre] < minimo) return;
+  ultimoSonido[nombre] = ahora;
+  accion();
+}
+
+const SFX = {
+  torogoz:   () => sonar('torogoz', () => tono(1300, 0.07, 'square', 0.025, 1900), 0.06),
+  fumigadora:() => sonar('fumigadora', () => ruido(0.25, 0.05), 0.1),
+  melaza:    () => sonar('melaza', () => tono(220, 0.12, 'sine', 0.06, 120), 0.08),
+  muerte:    () => sonar('muerte', () => tono(500, 0.12, 'triangle', 0.06, 180), 0.04),
+  construir: () => { tono(400, 0.08, 'triangle', 0.08); tono(600, 0.1, 'triangle', 0.08, null, 0.08); },
+  mejorar:   () => { tono(500, 0.08, 'triangle', 0.08); tono(750, 0.08, 'triangle', 0.08, null, 0.07); tono(1000, 0.12, 'triangle', 0.08, null, 0.14); },
+  vender:    () => tono(700, 0.15, 'sine', 0.08, 300),
+  error:     () => tono(160, 0.18, 'sawtooth', 0.05),
+  perderVida:() => sonar('vida', () => tono(200, 0.3, 'sawtooth', 0.07, 80), 0.15),
+  oleada:    () => { tono(330, 0.12, 'square', 0.05); tono(440, 0.12, 'square', 0.05, null, 0.12); tono(660, 0.2, 'square', 0.05, null, 0.24); },
+  victoria:  () => [523, 659, 784, 1047].forEach((f, i) => tono(f, 0.25, 'triangle', 0.08, null, i * 0.15)),
+  derrota:   () => [400, 330, 260, 180].forEach((f, i) => tono(f, 0.3, 'sawtooth', 0.06, null, i * 0.2)),
+};
+
+/* =====================================================================
+   LIENZO Y ESCALADO (se adapta al tamaño de la pantalla)
+   ===================================================================== */
+const lienzo = document.getElementById('lienzo');
+const ctx = lienzo.getContext('2d');
+let escala = 1;
+
+function ajustarLienzo() {
+  const r = lienzo.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  lienzo.width = Math.max(1, Math.round(r.width * dpr));
+  lienzo.height = Math.max(1, Math.round(r.height * dpr));
+  escala = lienzo.width / ANCHO;
+}
+window.addEventListener('resize', ajustarLienzo);
+
+/* =====================================================================
+   LÓGICA DE OLEADAS
+   ===================================================================== */
+// Arma la lista de plagas de una oleada, repartiendo los tipos de forma pareja.
+function crearColaOleada(indice) {
+  const def = OLEADAS[indice];
+  const lista = [];
+  let total = 0;
+  for (const tipo of Object.keys(PLAGAS)) total += def[tipo] || 0;
+  for (const tipo of Object.keys(PLAGAS)) {
+    const n = def[tipo] || 0;
+    for (let i = 0; i < n; i++) {
+      // Los jefes salen al final; el resto se intercala.
+      const orden = tipo === 'reina' ? total + i : (i + 0.5) * (total / n);
+      lista.push({ tipo, orden });
+    }
+  }
+  lista.sort((a, b) => a.orden - b.orden);
+  return lista.map((p) => p.tipo);
+}
+
+// Crea una plaga en el camino. La vida crece con cada oleada.
+function crearPlaga(tipo, distancia = 0) {
+  const base = PLAGAS[tipo];
+  const multiplicador = 1 + 0.4 * juego.oleada;
+  const vida = Math.round(base.vida * multiplicador);
+  const plaga = {
+    tipo, vida, vidaMax: vida,
+    vel: base.vel * CASILLA,
+    d: distancia,
+    x: 0, y: 0, ang: 0,
+    lento: 0, lentoHasta: 0,
+    golpe: 0,
+    fase: Math.random() * Math.PI * 2,
+    muerta: false,
+  };
+  const p = posicionEnRuta(distancia);
+  plaga.x = p.x; plaga.y = p.y; plaga.ang = p.ang;
+  juego.plagas.push(plaga);
+  return plaga;
+}
+
+function iniciarOleada() {
+  if (juego.estado !== 'jugando' || juego.oleadaActiva || juego.oleada >= TOTAL_OLEADAS) return;
+  juego.cola = crearColaOleada(juego.oleada);
+  juego.temporizadorCola = 0;
+  juego.oleadaActiva = true;
+  SFX.oleada();
+  mostrarAviso('¡Oleada ' + (juego.oleada + 1) + '!');
+  actualizarInterfaz(true);
+}
+
+function terminarOleada() {
+  juego.oleadaActiva = false;
+  juego.oleada++;
+  const bono = 10 + 4 * juego.oleada;
+  juego.oro += bono;
+  agregarTexto(ANCHO / 2, ALTO / 2, 'Oleada superada +' + bono, '#f5c542', 18);
+  guardarRecord();
+  if (juego.oleada >= TOTAL_OLEADAS) terminarPartida(true);
+  actualizarInterfaz(true);
+}
+
+/* =====================================================================
+   DEFENSAS: construir, mejorar y vender
+   ===================================================================== */
+function casillaValida(c, f) {
+  return c >= 0 && c < COLUMNAS && f >= 0 && f < FILAS;
+}
+
+function puedeConstruirEn(c, f) {
+  const clave = c + ',' + f;
+  return casillaValida(c, f) && !casillasCamino.has(clave) && !juego.defensas.has(clave);
+}
+
+function construirEn(c, f) {
+  const tipo = juego.aConstruir;
+  if (!tipo) return false;
+  const def = DEFENSAS[tipo];
+  const clave = c + ',' + f;
+  if (!casillaValida(c, f)) return false;
+  if (casillasCamino.has(clave)) { SFX.error(); mostrarAviso('No se puede construir en el camino'); return false; }
+  if (juego.defensas.has(clave)) { SFX.error(); mostrarAviso('Ahí ya hay una defensa'); return false; }
+  if (juego.oro < def.coste) { SFX.error(); mostrarAviso('No te alcanza el oro'); return false; }
+  juego.oro -= def.coste;
+  const defensa = {
+    tipo, c, f, nivel: 0,
+    x: (c + 0.5) * CASILLA, y: (f + 0.5) * CASILLA,
+    invertido: def.coste,
+    espera: 0, ang: -Math.PI / 2, disparo: 0,
+  };
+  juego.defensas.set(clave, defensa);
+  explosionParticulas(defensa.x, defensa.y, '#c9a26b', 10, 80);
+  SFX.construir();
+  // Si ya no alcanza para otra igual, se sale del modo construcción.
+  if (juego.oro < def.coste) juego.aConstruir = null;
+  actualizarInterfaz(true);
+  return true;
+}
+
+function costeMejora(defensa) {
+  return defensa.nivel < 2 ? DEFENSAS[defensa.tipo].mejoras[defensa.nivel] : null;
+}
+
+function mejorarSeleccion() {
+  const d = juego.seleccion;
+  if (!d || juego.estado !== 'jugando') return;
+  const coste = costeMejora(d);
+  if (coste === null) return;
+  if (juego.oro < coste) { SFX.error(); mostrarAviso('No te alcanza el oro'); return; }
+  juego.oro -= coste;
+  d.invertido += coste;
+  d.nivel++;
+  explosionParticulas(d.x, d.y, '#f5c542', 16, 120);
+  agregarTexto(d.x, d.y - 30, 'Nivel ' + (d.nivel + 1), '#f5c542', 14);
+  SFX.mejorar();
+  actualizarInterfaz(true);
+}
+
+function venderSeleccion() {
+  const d = juego.seleccion;
+  if (!d || juego.estado !== 'jugando') return;
+  const reembolso = Math.floor(d.invertido * 0.5);
+  juego.oro += reembolso;
+  juego.defensas.delete(d.c + ',' + d.f);
+  agregarTexto(d.x, d.y - 20, '+' + reembolso, '#f5c542', 15);
+  explosionParticulas(d.x, d.y, '#8a6a3a', 12, 90);
+  juego.seleccion = null;
+  SFX.vender();
+  actualizarInterfaz(true);
+}
+
+
+/* =====================================================================
+   COMBATE
+   ===================================================================== */
+function puedeAtacar(defTipo, plaga) {
+  return PLAGAS[plaga.tipo].vuela ? defTipo.aire : defTipo.tierra;
+}
+
+// Busca la plaga más adelantada dentro del alcance.
+function buscarObjetivo(defensa) {
+  const def = DEFENSAS[defensa.tipo];
+  const alcance = def.niveles[defensa.nivel].alcance * CASILLA;
+  let mejor = null;
+  for (const p of juego.plagas) {
+    if (p.muerta || !puedeAtacar(def, p)) continue;
+    if (Math.hypot(p.x - defensa.x, p.y - defensa.y) <= alcance && (!mejor || p.d > mejor.d)) mejor = p;
+  }
+  return mejor;
+}
+
+function disparar(defensa, objetivo) {
+  const stats = DEFENSAS[defensa.tipo].niveles[defensa.nivel];
+  defensa.ang = Math.atan2(objetivo.y - defensa.y, objetivo.x - defensa.x);
+  defensa.disparo = 0.12;
+  const velocidades = { torogoz: 520, fumigadora: 300, melaza: 340 };
+  juego.proyectiles.push({
+    tipo: defensa.tipo,
+    x: defensa.x, y: defensa.y - 10,
+    objetivo,
+    destinoX: objetivo.x, destinoY: objetivo.y,
+    vel: velocidades[defensa.tipo],
+    dano: stats.dano,
+    area: stats.area || 0,
+    lento: stats.lento || 0,
+    duracion: stats.duracion || 0,
+    estela: [],
+  });
+  SFX[defensa.tipo]();
+}
+
+// Aplica daño a una plaga y la elimina si se queda sin vida.
+function golpear(plaga, dano) {
+  if (plaga.muerta) return;
+  plaga.vida -= dano;
+  plaga.golpe = 0.1;
+  if (plaga.vida <= 0) eliminarPlaga(plaga);
+}
+
+function eliminarPlaga(plaga) {
+  plaga.muerta = true;
+  const base = PLAGAS[plaga.tipo];
+  juego.oro += base.oro;
+  agregarTexto(plaga.x, plaga.y - 18, '+' + base.oro, '#f5c542', 14);
+  const colores = { cogollero: '#8fbf3a', tizon: '#6b4f3a', chapulin: '#5fd068', reina: '#b35fd0' };
+  explosionParticulas(plaga.x, plaga.y, colores[plaga.tipo], plaga.tipo === 'reina' ? 40 : 12, 140);
+  SFX.muerte();
+}
+
+function impactar(pr) {
+  if (pr.tipo === 'fumigadora') {
+    // Nube de neem: daña a todas las plagas de tierra en el área.
+    const radio = pr.area * CASILLA;
+    for (const p of juego.plagas) {
+      if (p.muerta || PLAGAS[p.tipo].vuela) continue;
+      if (Math.hypot(p.x - pr.x, p.y - pr.y) <= radio) {
+        golpear(p, pr.dano);
+      }
+    }
+    agregarTexto(pr.x, pr.y - 10, '' + pr.dano, '#c8f7a0', 12);
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2, v = Math.random() * radio * 1.6;
+      juego.particulas.push({ x: pr.x, y: pr.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vida: 0.5, max: 0.5, color: 'rgba(190,240,150,0.8)', tam: 8 + Math.random() * 8, nube: true });
+    }
+  } else if (pr.objetivo && !pr.objetivo.muerta) {
+    const p = pr.objetivo;
+    if (pr.tipo === 'melaza') {
+      p.lento = Math.max(p.lento * (p.lentoHasta > juego.tiempo ? 1 : 0), pr.lento);
+      p.lentoHasta = juego.tiempo + pr.duracion;
+      explosionParticulas(pr.x, pr.y, '#c98a2b', 6, 50);
+    } else {
+      explosionParticulas(pr.x, pr.y, '#fff3b0', 4, 60);
+    }
+    golpear(p, pr.dano);
+  }
+}
+
+/* =====================================================================
+   EFECTOS: partículas y números flotantes
+   ===================================================================== */
+function explosionParticulas(x, y, color, cantidad, fuerza) {
+  for (let i = 0; i < cantidad; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = fuerza * (0.3 + Math.random() * 0.7);
+    juego.particulas.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vida: 0.6, max: 0.6, color, tam: 2 + Math.random() * 3 });
+  }
+}
+
+function agregarTexto(x, y, texto, color, tam = 13) {
+  juego.textos.push({ x, y, texto, color, tam, vida: 1, max: 1 });
+}
+
+/* =====================================================================
+   ACTUALIZACIÓN (se llama en cada fotograma con el tiempo transcurrido)
+   ===================================================================== */
+function actualizar(dt) {
+  juego.tiempo += dt;
+
+
+  // Salida de plagas de la oleada
+  if (juego.oleadaActiva && juego.cola.length > 0) {
+    juego.temporizadorCola -= dt;
+    if (juego.temporizadorCola <= 0) {
+      crearPlaga(juego.cola.shift());
+      juego.temporizadorCola = OLEADAS[juego.oleada].separacion;
+    }
+  }
+
+  // Movimiento de plagas
+  for (const p of juego.plagas) {
+    if (p.muerta) continue;
+    let factor = 1;
+    if (p.lentoHasta > juego.tiempo) factor *= 1 - p.lento;
+    p.d += p.vel * factor * dt;
+    p.golpe = Math.max(0, p.golpe - dt);
+    const pos = posicionEnRuta(p.d);
+    p.x = pos.x; p.y = pos.y; p.ang = pos.ang;
+    // Llegó al troje: se come mazorcas
+    if (p.d >= largoRuta) {
+      p.muerta = true;
+      const dano = PLAGAS[p.tipo].dano;
+      juego.vidas = Math.max(0, juego.vidas - dano);
+      agregarTexto(p.x - 20, p.y - 30, '-' + dano + ' 🌽', '#ff7b6b', 16);
+      SFX.perderVida();
+      if (juego.vidas <= 0) { terminarPartida(false); return; }
+    }
+  }
+
+  // Defensas: apuntar y disparar
+  for (const d of juego.defensas.values()) {
+    d.espera -= dt;
+    d.disparo = Math.max(0, d.disparo - dt);
+    if (d.espera <= 0) {
+      const objetivo = buscarObjetivo(d);
+      if (objetivo) {
+        disparar(d, objetivo);
+        d.espera = DEFENSAS[d.tipo].niveles[d.nivel].cadencia;
+      }
+    }
+  }
+
+  // Proyectiles
+  for (const pr of juego.proyectiles) {
+    if (pr.objetivo && !pr.objetivo.muerta) { pr.destinoX = pr.objetivo.x; pr.destinoY = pr.objetivo.y; }
+    const dx = pr.destinoX - pr.x, dy = pr.destinoY - pr.y;
+    const dist = Math.hypot(dx, dy);
+    const paso = pr.vel * dt;
+    pr.estela.push({ x: pr.x, y: pr.y });
+    if (pr.estela.length > 7) pr.estela.shift();
+    if (dist <= paso || dist < 6) {
+      pr.x = pr.destinoX; pr.y = pr.destinoY;
+      pr.listo = true;
+      impactar(pr);
+    } else {
+      pr.x += (dx / dist) * paso;
+      pr.y += (dy / dist) * paso;
+    }
+  }
+  juego.proyectiles = juego.proyectiles.filter((p) => !p.listo);
+  juego.plagas = juego.plagas.filter((p) => !p.muerta);
+
+  // Partículas y textos flotantes
+  for (const p of juego.particulas) {
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vx *= 0.92; p.vy *= 0.92;
+    p.vida -= dt;
+  }
+  juego.particulas = juego.particulas.filter((p) => p.vida > 0);
+  for (const t of juego.textos) { t.y -= 30 * dt; t.vida -= dt; }
+  juego.textos = juego.textos.filter((t) => t.vida > 0);
+
+  // ¿Terminó la oleada?
+  if (juego.estado === 'jugando' && juego.oleadaActiva && juego.cola.length === 0 && juego.plagas.length === 0) {
+    terminarOleada();
+  }
+}
+
+/* =====================================================================
+   DIBUJO
+   ===================================================================== */
+function dibujar() {
+  ctx.setTransform(escala, 0, 0, escala, 0, 0);
+  dibujarFondo();
+  dibujarCamino();
+  dibujarTroje();
+  dibujarAyudaConstruccion();
+  for (const d of juego.defensas.values()) dibujarDefensa(d);
+  // Primero las plagas de tierra y luego las voladoras (van por encima)
+  for (const p of juego.plagas) if (!PLAGAS[p.tipo].vuela) dibujarPlaga(p);
+  for (const p of juego.plagas) if (PLAGAS[p.tipo].vuela) dibujarPlaga(p);
+  dibujarProyectiles();
+  dibujarParticulas();
+  if (juego.seleccion) dibujarAlcance(juego.seleccion.x, juego.seleccion.y, DEFENSAS[juego.seleccion.tipo].niveles[juego.seleccion.nivel].alcance, 'rgba(245,197,66,');
+  dibujarTextos();
+}
+
+function dibujarFondo() {
+  for (let f = 0; f < FILAS; f++) {
+    for (let c = 0; c < COLUMNAS; c++) {
+      ctx.fillStyle = (c + f) % 2 === 0 ? '#5ea83a' : '#57a035';
+      ctx.fillRect(c * CASILLA, f * CASILLA, CASILLA, CASILLA);
+    }
+  }
+  for (const d of decoracion) {
+    if (d.tipo === 'mata') {
+      ctx.strokeStyle = '#3f7d25';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = -1; i <= 1; i++) { ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + i * 4, d.y - 7 - Math.abs(i)); }
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = d.tono < 0.5 ? '#ffe066' : '#ff9ecb';
+      ctx.beginPath(); ctx.arc(d.x, d.y, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function dibujarCamino() {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const trazar = () => {
+    ctx.beginPath();
+    ctx.moveTo(puntosRuta[0].x, puntosRuta[0].y);
+    for (let i = 1; i < puntosRuta.length; i++) ctx.lineTo(puntosRuta[i].x, puntosRuta[i].y);
+  };
+  trazar(); ctx.strokeStyle = '#7a5530'; ctx.lineWidth = 54; ctx.stroke();
+  trazar(); ctx.strokeStyle = '#b8864e'; ctx.lineWidth = 44; ctx.stroke();
+  trazar(); ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 3; ctx.setLineDash([10, 16]); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function dibujarTroje() {
+  const x = ANCHO - 36;
+  const y = puntosRuta[puntosRuta.length - 1].y;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(0, 28, 34, 9, 0, 0, Math.PI * 2); ctx.fill();
+  // paredes de madera
+  ctx.fillStyle = '#9b6a3a';
+  ctx.fillRect(-26, -12, 52, 40);
+  ctx.strokeStyle = '#6b4523'; ctx.lineWidth = 2;
+  for (let i = -18; i <= 18; i += 9) { ctx.beginPath(); ctx.moveTo(i, -12); ctx.lineTo(i, 28); ctx.stroke(); }
+  // techo de teja
+  ctx.fillStyle = '#c4462b';
+  ctx.beginPath(); ctx.moveTo(-34, -10); ctx.lineTo(0, -38); ctx.lineTo(34, -10); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#8c2f1c'; ctx.stroke();
+  // mazorcas en la puerta (indican cuántas vidas quedan)
+  const proporcion = juego.vidas / VIDAS_INICIALES;
+  ctx.fillStyle = '#3a2413'; ctx.fillRect(-10, 4, 20, 24);
+  const mazorcas = Math.ceil(proporcion * 6);
+  for (let i = 0; i < mazorcas; i++) {
+    ctx.fillStyle = '#f5c542';
+    ctx.beginPath(); ctx.ellipse(-6 + (i % 3) * 6, 22 - Math.floor(i / 3) * 9, 2.6, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Muestra la cuadrícula y la vista previa al construir.
+function dibujarAyudaConstruccion() {
+  if (!juego.aConstruir || juego.estado !== 'jugando') return;
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 1;
+  for (let f = 0; f < FILAS; f++) for (let c = 0; c < COLUMNAS; c++) {
+    if (puedeConstruirEn(c, f)) ctx.strokeRect(c * CASILLA + 2, f * CASILLA + 2, CASILLA - 4, CASILLA - 4);
+  }
+  const cur = juego.cursor;
+  if (cur && casillaValida(cur.c, cur.f)) {
+    const ok = puedeConstruirEn(cur.c, cur.f) && juego.oro >= DEFENSAS[juego.aConstruir].coste;
+    ctx.fillStyle = ok ? 'rgba(120,255,120,0.3)' : 'rgba(255,80,80,0.35)';
+    ctx.fillRect(cur.c * CASILLA, cur.f * CASILLA, CASILLA, CASILLA);
+    if (ok) dibujarAlcance((cur.c + 0.5) * CASILLA, (cur.f + 0.5) * CASILLA, DEFENSAS[juego.aConstruir].niveles[0].alcance, 'rgba(255,255,255,');
+  }
+}
+
+function dibujarAlcance(x, y, alcance, colorBase) {
+  ctx.beginPath();
+  ctx.arc(x, y, alcance * CASILLA, 0, Math.PI * 2);
+  ctx.fillStyle = colorBase + '0.12)';
+  ctx.fill();
+  ctx.strokeStyle = colorBase + '0.7)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 6]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function dibujarDefensa(d) {
+  const t = juego.tiempo;
+  ctx.save();
+  ctx.translate(d.x, d.y);
+  // sombra
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath(); ctx.ellipse(3, 18, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+  // base de piedra
+  ctx.fillStyle = '#8c8577';
+  ctx.beginPath(); ctx.ellipse(0, 14, 22, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#a39c8d';
+  ctx.beginPath(); ctx.ellipse(0, 12, 19, 7, 0, 0, Math.PI * 2); ctx.fill();
+  if (juego.seleccion === d) {
+    ctx.strokeStyle = '#f5c542'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(0, 13, 25, 11, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  const retroceso = d.disparo > 0 ? 3 : 0;
+
+  if (d.tipo === 'torogoz') {
+    // Poste de madera con un torogoz (ave nacional) que gira hacia su objetivo
+    ctx.fillStyle = '#7a4d26'; ctx.fillRect(-4, -6, 8, 20);
+    const mira = Math.cos(d.ang) >= 0 ? 1 : -1;
+    ctx.scale(mira, 1);
+    const salto = Math.sin(t * 6 + d.x) * 1.5;
+    ctx.translate(-retroceso, -14 + salto);
+    // cola larga con raquetas
+    ctx.strokeStyle = '#2e8b9a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-8, 2); ctx.lineTo(-24, 14); ctx.stroke();
+    ctx.fillStyle = '#2e8b9a';
+    ctx.beginPath(); ctx.ellipse(-25, 15, 4, 3, 0.6, 0, Math.PI * 2); ctx.fill();
+    // cuerpo
+    ctx.fillStyle = '#3fb5a3';
+    ctx.beginPath(); ctx.ellipse(0, 0, 12, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8853d';
+    ctx.beginPath(); ctx.ellipse(3, 4, 7, 5, 0, 0, Math.PI * 2); ctx.fill();
+    // cabeza, antifaz y pico
+    ctx.fillStyle = '#4ec9b0';
+    ctx.beginPath(); ctx.arc(9, -6, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1b3b3b'; ctx.fillRect(7, -8, 8, 3);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(11, -7, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#333'; ctx.beginPath(); ctx.moveTo(15, -6); ctx.lineTo(22, -4); ctx.lineTo(15, -3); ctx.fill();
+  } else if (d.tipo === 'fumigadora') {
+    // Tanque fumigador con boquilla
+    ctx.translate(0, -retroceso / 2);
+    ctx.fillStyle = '#2f7d4f';
+    ctx.beginPath(); ctx.roundRect(-13, -20, 26, 32, 8); ctx.fill();
+    ctx.fillStyle = '#48a86d'; ctx.fillRect(-9, -16, 6, 24);
+    ctx.fillStyle = '#ddd'; ctx.fillRect(-4, -26, 8, 7);
+    ctx.save();
+    ctx.rotate(d.ang);
+    ctx.fillStyle = '#555'; ctx.fillRect(6, -4, 18 - retroceso, 6);
+    ctx.fillStyle = '#999'; ctx.fillRect(22 - retroceso, -5, 5, 8);
+    ctx.restore();
+    if (d.disparo > 0) {
+      ctx.fillStyle = 'rgba(200,250,160,0.6)';
+      ctx.beginPath(); ctx.arc(Math.cos(d.ang) * 30, Math.sin(d.ang) * 30, 8, 0, Math.PI * 2); ctx.fill();
+    }
+  } else {
+    // Cántaro de barro con melaza que chorrea
+    ctx.translate(0, -retroceso / 2);
+    ctx.fillStyle = '#a4592d';
+    ctx.beginPath(); ctx.ellipse(0, -2, 15, 15, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c46d3a'; ctx.fillRect(-7, -21, 14, 8);
+    ctx.fillStyle = '#7a3d1b'; ctx.fillRect(-15, -3, 30, 3);
+    ctx.fillStyle = '#c98a2b';
+    ctx.beginPath(); ctx.ellipse(0, -21, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+    const gota = (t * 1.5 + d.x) % 1;
+    ctx.beginPath(); ctx.ellipse(8, -12 + gota * 14, 2.5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  // estrellitas de nivel
+  for (let i = 0; i < d.nivel; i++) {
+    dibujarEstrella(d.x - 7 + i * 14, d.y + 24, 5, '#f5c542');
+  }
+}
+
+function dibujarEstrella(x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    const rr = i % 2 === 0 ? r : r * 0.45;
+    ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#7a5a00'; ctx.lineWidth = 1; ctx.stroke();
+}
+
+function dibujarPlaga(p) {
+  const base = PLAGAS[p.tipo];
+  const t = juego.tiempo + p.fase;
+  const lenta = p.lentoHasta > juego.tiempo;
+  const vuela = base.vuela;
+  const altura = vuela ? 16 + Math.sin(t * 5) * 3 : 0;
+  // sombra (más pequeña si vuela)
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + base.radio * 0.6, base.radio * (vuela ? 0.7 : 1), base.radio * 0.35, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.save();
+  ctx.translate(p.x, p.y - altura);
+  if (p.golpe > 0) ctx.filter = 'brightness(2.2)';
+
+  if (p.tipo === 'cogollero' || p.tipo === 'reina') {
+    // Gusano por segmentos que se ondula
+    ctx.rotate(p.ang);
+    const r = p.tipo === 'reina' ? 11 : 5;
+    const segmentos = p.tipo === 'reina' ? 6 : 5;
+    for (let i = segmentos - 1; i >= 0; i--) {
+      const ox = -i * r * 1.3;
+      const oy = Math.sin(t * 10 - i) * r * 0.35;
+      ctx.fillStyle = p.tipo === 'reina' ? (i % 2 ? '#8e44ad' : '#a55bc7') : (i % 2 ? '#7da832' : '#95c240');
+      ctx.beginPath(); ctx.arc(ox, oy, r * (i === 0 ? 1.15 : 1), 0, Math.PI * 2); ctx.fill();
+    }
+    // ojos
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(r * 0.5, -r * 0.45, r * 0.38, 0, Math.PI * 2); ctx.arc(r * 0.5, r * 0.45, r * 0.38, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.arc(r * 0.65, -r * 0.45, r * 0.18, 0, Math.PI * 2); ctx.arc(r * 0.65, r * 0.45, r * 0.18, 0, Math.PI * 2); ctx.fill();
+  } else if (p.tipo === 'tizon') {
+    // Mancha de hongo que palpita
+    const pulso = 1 + Math.sin(t * 3) * 0.06;
+    ctx.scale(pulso, 1 / pulso);
+    ctx.fillStyle = '#5a3d2b';
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const rr = base.radio * (0.85 + 0.15 * Math.sin(i * 2.7 + t * 2));
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8a6347';
+    [[-5, -4, 4], [6, 2, 3], [-2, 7, 2.5], [5, -8, 2]].forEach(([x, y, r]) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); });
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(-4, -2, 3, 0, Math.PI * 2); ctx.arc(4, -2, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.arc(-3.5, -1.5, 1.4, 0, Math.PI * 2); ctx.arc(4.5, -1.5, 1.4, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // Chapulín volador con alas que aletean
+    ctx.rotate(p.ang);
+    const aleteo = Math.sin(t * 30) * 0.6;
+    ctx.fillStyle = 'rgba(220,255,220,0.65)';
+    ctx.save(); ctx.rotate(-0.4 - aleteo); ctx.beginPath(); ctx.ellipse(-4, -8, 11, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.rotate(0.4 + aleteo); ctx.beginPath(); ctx.ellipse(-4, 8, 11, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#4caf50';
+    ctx.beginPath(); ctx.ellipse(0, 0, 13, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#66cc6a';
+    ctx.beginPath(); ctx.arc(11, 0, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.arc(13, -2.5, 1.5, 0, Math.PI * 2); ctx.arc(13, 2.5, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#2e7d32'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(15, -2); ctx.lineTo(22, -7); ctx.moveTo(15, 2); ctx.lineTo(22, 7); ctx.stroke();
+  }
+  ctx.restore();
+
+  // gotas de melaza si va lenta
+  if (lenta) {
+    ctx.fillStyle = 'rgba(201,138,43,0.85)';
+    ctx.beginPath(); ctx.arc(p.x - 6, p.y + 4, 3, 0, Math.PI * 2); ctx.arc(p.x + 5, p.y + 6, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // barra de vida
+  const ancho = Math.max(24, base.radio * 2.2);
+  const y = p.y - altura - base.radio - 12;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(p.x - ancho / 2 - 1, y - 1, ancho + 2, 6);
+  const k = Math.max(0, p.vida / p.vidaMax);
+  ctx.fillStyle = k > 0.5 ? '#6ee66e' : k > 0.25 ? '#f5c542' : '#ff5c5c';
+  ctx.fillRect(p.x - ancho / 2, y, ancho * k, 4);
+}
+
+function dibujarProyectiles() {
+  for (const pr of juego.proyectiles) {
+    const colores = { torogoz: '255,243,176', fumigadora: '190,240,150', melaza: '201,138,43' };
+    const tam = { torogoz: 4, fumigadora: 7, melaza: 6 }[pr.tipo];
+    // estela
+    pr.estela.forEach((e, i) => {
+      const a = (i + 1) / pr.estela.length;
+      ctx.fillStyle = 'rgba(' + colores[pr.tipo] + ',' + (a * 0.45) + ')';
+      ctx.beginPath(); ctx.arc(e.x, e.y, tam * a, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.fillStyle = 'rgb(' + colores[pr.tipo] + ')';
+    ctx.beginPath(); ctx.arc(pr.x, pr.y, tam, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+}
+
+function dibujarParticulas() {
+  for (const p of juego.particulas) {
+    const a = Math.max(0, p.vida / p.max);
+    ctx.globalAlpha = p.nube ? a * 0.6 : a;
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.nube ? p.tam * (1.5 - a * 0.5) : p.tam, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function dibujarTextos() {
+  ctx.textAlign = 'center';
+  for (const t of juego.textos) {
+    ctx.globalAlpha = Math.min(1, t.vida * 2);
+    ctx.font = 'bold ' + t.tam + 'px system-ui, sans-serif';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.strokeText(t.texto, t.x, t.y);
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.texto, t.x, t.y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+
+/* =====================================================================
+   INTERFAZ (HTML)
+   ===================================================================== */
+const el = (id) => document.getElementById(id);
+const tienda = el('tienda');
+const info = el('info');
+let temporizadorAviso = null;
+
+// Botones de la tienda (uno por defensa)
+for (const [tipo, def] of Object.entries(DEFENSAS)) {
+  const b = document.createElement('button');
+  b.className = 'torre-btn';
+  b.dataset.tipo = tipo;
+  b.innerHTML = '<span class="ico">' + def.icono + '</span><span>' + def.nombre + '</span><span>🪙 ' + def.coste + '</span><small>' + def.descripcion + '</small>';
+  b.addEventListener('click', () => {
+    activarAudio();
+    if (juego.estado !== 'jugando') return;
+    juego.aConstruir = juego.aConstruir === tipo ? null : tipo;
+    juego.seleccion = null;
+    actualizarInterfaz(true);
+  });
+  tienda.appendChild(b);
+}
+
+function mostrarAviso(texto) {
+  const t = el('toast');
+  t.textContent = texto;
+  t.classList.add('visible');
+  clearTimeout(temporizadorAviso);
+  temporizadorAviso = setTimeout(() => t.classList.remove('visible'), 1600);
+}
+
+let ultimaInterfaz = 0;
+// Refresca los textos y botones. Se limita a ~10 veces por segundo salvo que se fuerce.
+function actualizarInterfaz(forzar = false) {
+  const ahora = performance.now();
+  if (!forzar && ahora - ultimaInterfaz < 100) return;
+  ultimaInterfaz = ahora;
+
+  el('vidas').textContent = juego.vidas;
+  el('oro').textContent = juego.oro;
+  el('oleada').textContent = Math.min(TOTAL_OLEADAS, juego.oleada + (juego.oleadaActiva ? 1 : 0));
+  el('record').textContent = juego.record;
+
+  const jugando = juego.estado === 'jugando';
+  for (const b of tienda.children) {
+    const def = DEFENSAS[b.dataset.tipo];
+    b.disabled = !jugando || juego.oro < def.coste;
+    b.classList.toggle('activa', juego.aConstruir === b.dataset.tipo);
+  }
+
+  const btnOleada = el('btn-oleada');
+  btnOleada.disabled = !jugando || juego.oleadaActiva || juego.oleada >= TOTAL_OLEADAS;
+  btnOleada.textContent = juego.oleadaActiva ? '⏳ Oleada en curso' : '▶ Iniciar oleada ' + Math.min(TOTAL_OLEADAS, juego.oleada + 1);
+
+  el('btn-velocidad').classList.toggle('encendido', juego.velocidad === 2);
+  el('btn-pausa').textContent = juego.pausa ? '▶ Seguir' : '⏸ Pausa';
+  el('btn-pausa').classList.toggle('encendido', juego.pausa);
+  el('btn-velocidad').disabled = !jugando;
+  el('btn-pausa').disabled = !jugando;
+  el('btn-sonido').textContent = sonidoActivo ? '🔊' : '🔇';
+
+
+  // Panel de información
+  const d = juego.seleccion;
+  if (d) {
+    const def = DEFENSAS[d.tipo];
+    const s = def.niveles[d.nivel];
+    const coste = costeMejora(d);
+    let extra = s.area ? ' · área ' + s.area : s.lento ? ' · frena ' + Math.round(s.lento * 100) + '%' : '';
+    info.innerHTML =
+      '<div><b>' + def.icono + ' ' + def.nombre + '</b> · nivel ' + (d.nivel + 1) + '/3<br>' +
+      'Daño ' + s.dano + ' · alcance ' + s.alcance + extra + '</div>' +
+      '<div class="acciones">' +
+      (coste !== null
+        ? '<button class="principal" id="btn-mejorar"' + (juego.oro < coste || !jugando ? ' disabled' : '') + '>⬆ Mejorar 🪙' + coste + '</button>'
+        : '<button disabled>Nivel máximo</button>') +
+      '<button class="peligro" id="btn-vender"' + (!jugando ? ' disabled' : '') + '>Vender +' + Math.floor(d.invertido * 0.5) + '</button>' +
+      '</div>';
+    const bm = el('btn-mejorar');
+    if (bm) bm.onclick = mejorarSeleccion;
+    el('btn-vender').onclick = venderSeleccion;
+  } else if (juego.aConstruir) {
+    const def = DEFENSAS[juego.aConstruir];
+    info.innerHTML = '<div>Toca una casilla de <b>hierba</b> para colocar: ' + def.icono + ' <b>' + def.nombre + '</b> (🪙 ' + def.coste + ')</div><button id="btn-cancelar">Cancelar</button>';
+    el('btn-cancelar').onclick = () => { juego.aConstruir = null; actualizarInterfaz(true); };
+  } else {
+    info.innerHTML = '<div>Elige una defensa y toca la hierba para construir. Toca una defensa para mejorarla o venderla.</div>';
+  }
+}
+
+/* =====================================================================
+   ENTRADA: ratón y pantalla táctil
+   ===================================================================== */
+function casillaDesdeEvento(ev) {
+  const r = lienzo.getBoundingClientRect();
+  const x = ((ev.clientX - r.left) / r.width) * ANCHO;
+  const y = ((ev.clientY - r.top) / r.height) * ALTO;
+  return { c: Math.floor(x / CASILLA), f: Math.floor(y / CASILLA) };
+}
+
+lienzo.addEventListener('pointerdown', (ev) => {
+  ev.preventDefault();
+  activarAudio();
+  if (juego.estado !== 'jugando') return;
+  const { c, f } = casillaDesdeEvento(ev);
+  juego.cursor = { c, f };
+  const clave = c + ',' + f;
+  if (juego.defensas.has(clave)) {
+    // Tocar una defensa la selecciona
+    juego.seleccion = juego.defensas.get(clave);
+    juego.aConstruir = null;
+  } else if (juego.aConstruir) {
+    construirEn(c, f);
+  } else {
+    juego.seleccion = null;
+  }
+  actualizarInterfaz(true);
+});
+
+lienzo.addEventListener('pointermove', (ev) => { juego.cursor = casillaDesdeEvento(ev); });
+lienzo.addEventListener('pointerleave', () => { juego.cursor = null; });
+
+// Atajos de teclado (opcionales en escritorio)
+window.addEventListener('keydown', (ev) => {
+  if (juego.estado !== 'jugando') return;
+  const tipos = Object.keys(DEFENSAS);
+  if (['1', '2', '3'].includes(ev.key)) { juego.aConstruir = tipos[Number(ev.key) - 1]; juego.seleccion = null; }
+  else if (ev.key === 'Escape') { juego.aConstruir = null; juego.seleccion = null; }
+  else if (ev.key === ' ') { ev.preventDefault(); iniciarOleada(); }
+  else if (ev.key.toLowerCase() === 'p') alternarPausa();
+  else return;
+  actualizarInterfaz(true);
+});
+
+function alternarPausa() {
+  if (juego.estado !== 'jugando') return;
+  juego.pausa = !juego.pausa;
+  actualizarInterfaz(true);
+}
+
+el('btn-oleada').addEventListener('click', () => { activarAudio(); iniciarOleada(); });
+el('btn-velocidad').addEventListener('click', () => { juego.velocidad = juego.velocidad === 1 ? 2 : 1; actualizarInterfaz(true); });
+el('btn-pausa').addEventListener('click', alternarPausa);
+el('btn-sonido').addEventListener('click', () => { activarAudio(); sonidoActivo = !sonidoActivo; actualizarInterfaz(true); });
+el('btn-jugar').addEventListener('click', () => { activarAudio(); empezarPartida(); });
+el('btn-otra').addEventListener('click', () => { activarAudio(); empezarPartida(); });
+
+/* =====================================================================
+   INICIO Y FIN DE PARTIDA
+   ===================================================================== */
+function empezarPartida() {
+  Object.assign(juego, {
+    estado: 'jugando',
+    vidas: VIDAS_INICIALES,
+    oro: ORO_INICIAL,
+    oleada: 0,
+    oleadaActiva: false,
+    cola: [],
+    temporizadorCola: 0,
+    plagas: [],
+    proyectiles: [],
+    particulas: [],
+    textos: [],
+    velocidad: 1,
+    pausa: false,
+    aConstruir: null,
+    seleccion: null,
+    tiempo: 0,
+  });
+  juego.defensas = new Map();
+  el('pantalla-inicio').classList.add('oculta');
+  el('pantalla-fin').classList.add('oculta');
+  actualizarInterfaz(true);
+}
+
+function guardarRecord() {
+  if (juego.oleada > juego.record) {
+    juego.record = juego.oleada;
+    try { localStorage.setItem(CLAVE_RECORD, String(juego.record)); } catch (e) { /* almacenamiento no disponible */ }
+  }
+}
+
+function terminarPartida(victoria) {
+  if (juego.estado !== 'jugando') return;
+  juego.estado = 'fin';
+  juego.oleadaActiva = false;
+  juego.aConstruir = null;
+  juego.seleccion = null;
+  guardarRecord();
+  el('fin-emoji').textContent = victoria ? '🎉🌽' : '🐛💔';
+  el('fin-titulo').textContent = victoria ? '¡Salvaste la cosecha!' : 'Las plagas se comieron el maíz';
+  el('fin-texto').textContent = victoria
+    ? 'Resististe las ' + TOTAL_OLEADAS + ' oleadas con ' + juego.vidas + ' mazorcas a salvo.'
+    : 'Llegaste a la oleada ' + (juego.oleada + 1) + ' y superaste ' + juego.oleada + '. ¡Prueba mejorando tus defensas!';
+  el('record-fin').textContent = juego.record;
+  el('pantalla-fin').classList.remove('oculta');
+  (victoria ? SFX.victoria : SFX.derrota)();
+  actualizarInterfaz(true);
+}
+
+/* =====================================================================
+   BUCLE PRINCIPAL (requestAnimationFrame + delta time)
+   ===================================================================== */
+let ultimoTiempo = performance.now();
+function bucle(ahora) {
+  // Delta time en segundos, limitado para que un corte no haga saltar el juego
+  const dt = Math.min((ahora - ultimoTiempo) / 1000, 0.05);
+  ultimoTiempo = ahora;
+  if (juego.estado === 'jugando' && !juego.pausa) {
+    for (let i = 0; i < juego.velocidad && juego.estado === 'jugando'; i++) actualizar(dt);
+  }
+  dibujar();
+  actualizarInterfaz();
+  requestAnimationFrame(bucle);
+}
+
+// Arranque
+el('record-inicio').textContent = juego.record;
+ajustarLienzo();
+actualizarInterfaz(true);
+requestAnimationFrame(bucle);
+
+// Pequeña interfaz para pruebas automáticas (no afecta al juego normal)
+window.__juego = {
+  estado: juego,
+  empezar: empezarPartida,
+  construir(tipo, c, f) { juego.aConstruir = tipo; const ok = construirEn(c, f); juego.aConstruir = null; return ok; },
+  seleccionar(c, f) { juego.seleccion = juego.defensas.get(c + ',' + f) || null; },
+  mejorar: mejorarSeleccion,
+  vender: venderSeleccion,
+  oleada: iniciarOleada,
+  simular(segundos, paso = 1 / 30) { for (let t = 0; t < segundos && juego.estado === 'jugando'; t += paso) actualizar(paso); },
+};
+</script>
+</body>
+</html>
