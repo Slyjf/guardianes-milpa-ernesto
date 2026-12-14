@@ -159,6 +159,7 @@
           <li>Pulsa <b>Iniciar oleada</b> cuando estés listo. Son 10 oleadas.</li>
           <li>Los chapulines vuelan desde la oleada 6: la fumigadora no los alcanza.</li>
           <li>En la oleada 10 llega el <b>Gusano Madre</b>: al morir se parte en 4 gusanos.</li>
+          <li>El botón <b>Aguacero</b> ralentiza a todas las plagas 5 s y se recarga en 60 s.</li>
         </ul>
         <p>Récord: oleada <b id="record-inicio">0</b></p>
         <button class="principal" id="btn-jugar">¡A defender la milpa!</button>
@@ -186,6 +187,7 @@
       <button class="principal" id="btn-oleada">▶ Iniciar oleada</button>
       <button id="btn-velocidad" title="Velocidad x2">⏩ x2</button>
       <button id="btn-pausa" title="Pausa">⏸ Pausa</button>
+      <button id="btn-lluvia" title="Ralentiza a todas las plagas 5 segundos">🌧 Aguacero</button>
       <button id="btn-sonido" title="Sonido">🔊</button>
     </div>
   </div>
@@ -209,6 +211,8 @@ const VIDAS_INICIALES = 20;
 const ORO_INICIAL = 150;
 const TOTAL_OLEADAS = 10;
 const CLAVE_RECORD = 'guardianesMilpa.record';
+const DURACION_LLUVIA = 5;          // segundos que dura el aguacero
+const RECARGA_LLUVIA = 60;          // segundos de recarga
 
 // Camino en zigzag: puntos de giro en coordenadas de casilla [columna, fila].
 // Empieza fuera del mapa a la izquierda y termina en el troje.
@@ -351,6 +355,8 @@ const juego = {
   seleccion: null,       // defensa seleccionada en el mapa
   cursor: null,          // casilla bajo el ratón {c, f}
   tiempo: 0,             // reloj del juego (para animaciones)
+  lluvia: 0,             // segundos que quedan de aguacero
+  recargaLluvia: 0,      // segundos que faltan para poder usarlo otra vez
   record: Number(localStorage.getItem(CLAVE_RECORD) || 0),
 };
 
@@ -422,6 +428,7 @@ const SFX = {
   oleada:    () => { tono(330, 0.12, 'square', 0.05); tono(440, 0.12, 'square', 0.05, null, 0.12); tono(660, 0.2, 'square', 0.05, null, 0.24); },
   victoria:  () => [523, 659, 784, 1047].forEach((f, i) => tono(f, 0.25, 'triangle', 0.08, null, i * 0.15)),
   derrota:   () => [400, 330, 260, 180].forEach((f, i) => tono(f, 0.3, 'sawtooth', 0.06, null, i * 0.2)),
+  lluvia:    () => { ruido(1.2, 0.06); tono(180, 0.6, 'sine', 0.05, 90); },
   division:  () => { tono(300, 0.2, 'sawtooth', 0.07, 700); ruido(0.3, 0.05); },
 };
 
@@ -573,6 +580,17 @@ function venderSeleccion() {
   actualizarInterfaz(true);
 }
 
+/* =====================================================================
+   HABILIDAD ESPECIAL: AGUACERO
+   ===================================================================== */
+function usarAguacero() {
+  if (juego.estado !== 'jugando' || juego.recargaLluvia > 0) return;
+  juego.lluvia = DURACION_LLUVIA;
+  juego.recargaLluvia = RECARGA_LLUVIA;
+  SFX.lluvia();
+  mostrarAviso('🌧 ¡Aguacero! Las plagas van más lentas');
+  actualizarInterfaz(true);
+}
 
 /* =====================================================================
    COMBATE
@@ -686,6 +704,9 @@ function agregarTexto(x, y, texto, color, tam = 13) {
 function actualizar(dt) {
   juego.tiempo += dt;
 
+  // Aguacero y su recarga
+  if (juego.lluvia > 0) juego.lluvia = Math.max(0, juego.lluvia - dt);
+  if (juego.recargaLluvia > 0) juego.recargaLluvia = Math.max(0, juego.recargaLluvia - dt);
 
   // Salida de plagas de la oleada
   if (juego.oleadaActiva && juego.cola.length > 0) {
@@ -701,6 +722,7 @@ function actualizar(dt) {
     if (p.muerta) continue;
     let factor = 1;
     if (p.lentoHasta > juego.tiempo) factor *= 1 - p.lento;
+    if (juego.lluvia > 0) factor *= 0.5;
     p.d += p.vel * factor * dt;
     p.golpe = Math.max(0, p.golpe - dt);
     const pos = posicionEnRuta(p.d);
@@ -781,6 +803,7 @@ function dibujar() {
   dibujarProyectiles();
   dibujarParticulas();
   if (juego.seleccion) dibujarAlcance(juego.seleccion.x, juego.seleccion.y, DEFENSAS[juego.seleccion.tipo].niveles[juego.seleccion.nivel].alcance, 'rgba(245,197,66,');
+  dibujarLluvia();
   dibujarTextos();
 }
 
@@ -1093,6 +1116,22 @@ function dibujarTextos() {
   ctx.globalAlpha = 1;
 }
 
+// Lluvia animada mientras dura el aguacero.
+function dibujarLluvia() {
+  if (juego.lluvia <= 0) return;
+  const intensidad = Math.min(1, juego.lluvia, DURACION_LLUVIA - juego.lluvia + 0.3);
+  ctx.fillStyle = 'rgba(40,70,120,' + (0.22 * intensidad) + ')';
+  ctx.fillRect(0, 0, ANCHO, ALTO);
+  ctx.strokeStyle = 'rgba(200,220,255,' + (0.6 * intensidad) + ')';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < 140; i++) {
+    const x = (i * 97 + juego.tiempo * 120) % (ANCHO + 40) - 20;
+    const y = (i * 53 + juego.tiempo * 700) % (ALTO + 40) - 20;
+    ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 14);
+  }
+  ctx.stroke();
+}
 
 /* =====================================================================
    INTERFAZ (HTML)
@@ -1156,6 +1195,9 @@ function actualizarInterfaz(forzar = false) {
   el('btn-pausa').disabled = !jugando;
   el('btn-sonido').textContent = sonidoActivo ? '🔊' : '🔇';
 
+  const btnLluvia = el('btn-lluvia');
+  btnLluvia.disabled = !jugando || juego.recargaLluvia > 0;
+  btnLluvia.textContent = juego.lluvia > 0 ? '🌧 Lloviendo…' : juego.recargaLluvia > 0 ? '🌧 ' + Math.ceil(juego.recargaLluvia) + ' s' : '🌧 Aguacero';
 
   // Panel de información
   const d = juego.seleccion;
@@ -1238,6 +1280,7 @@ function alternarPausa() {
 el('btn-oleada').addEventListener('click', () => { activarAudio(); iniciarOleada(); });
 el('btn-velocidad').addEventListener('click', () => { juego.velocidad = juego.velocidad === 1 ? 2 : 1; actualizarInterfaz(true); });
 el('btn-pausa').addEventListener('click', alternarPausa);
+el('btn-lluvia').addEventListener('click', () => { activarAudio(); usarAguacero(); });
 el('btn-sonido').addEventListener('click', () => { activarAudio(); sonidoActivo = !sonidoActivo; actualizarInterfaz(true); });
 el('btn-jugar').addEventListener('click', () => { activarAudio(); empezarPartida(); });
 el('btn-otra').addEventListener('click', () => { activarAudio(); empezarPartida(); });
@@ -1263,6 +1306,8 @@ function empezarPartida() {
     aConstruir: null,
     seleccion: null,
     tiempo: 0,
+    lluvia: 0,
+    recargaLluvia: 0,
   });
   juego.defensas = new Map();
   el('pantalla-inicio').classList.add('oculta');
@@ -1326,6 +1371,7 @@ window.__juego = {
   mejorar: mejorarSeleccion,
   vender: venderSeleccion,
   oleada: iniciarOleada,
+  usarAguacero,
   simular(segundos, paso = 1 / 30) { for (let t = 0; t < segundos && juego.estado === 'jugando'; t += paso) actualizar(paso); },
 };
 </script>

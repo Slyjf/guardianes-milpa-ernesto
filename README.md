@@ -17,6 +17,7 @@ Las plagas bajan por la vereda en zigzag de una milpa salvadoreña rumbo al **tr
 
 ## Mejoras opcionales
 - 👑 **Gusano Madre** (oleada 10): enorme y lento; al morir se parte en 4 gusanos cogolleros.
+- 🌧 **Aguacero**: habilidad que ralentiza a todas las plagas durante 5 s y se recarga cada 60 s.
 
 ## Cómo se juega
 - Elige una defensa abajo y toca una casilla de hierba (no se puede construir en el camino ni encima de otra defensa).
