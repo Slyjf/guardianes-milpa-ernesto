@@ -15,6 +15,9 @@ Las plagas bajan por la vereda en zigzag de una milpa salvadoreña rumbo al **tr
 - 💨 **Fumigadora de neem**: daño en área; no alcanza a los voladores.
 - 🍯 **Trampa de melaza**: ralentiza.
 
+## Mejoras opcionales
+- 👑 **Gusano Madre** (oleada 10): enorme y lento; al morir se parte en 4 gusanos cogolleros.
+
 ## Cómo se juega
 - Elige una defensa abajo y toca una casilla de hierba (no se puede construir en el camino ni encima de otra defensa).
 - Toca una defensa para ver su alcance, mejorarla o venderla.

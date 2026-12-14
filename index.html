@@ -158,6 +158,7 @@
           <li>Toca una defensa ya construida para ver su alcance, <b>mejorarla</b> (2 veces) o <b>venderla</b> al 50 %.</li>
           <li>Pulsa <b>Iniciar oleada</b> cuando estés listo. Son 10 oleadas.</li>
           <li>Los chapulines vuelan desde la oleada 6: la fumigadora no los alcanza.</li>
+          <li>En la oleada 10 llega el <b>Gusano Madre</b>: al morir se parte en 4 gusanos.</li>
         </ul>
         <p>Récord: oleada <b id="record-inicio">0</b></p>
         <button class="principal" id="btn-jugar">¡A defender la milpa!</button>
@@ -219,6 +220,7 @@ const PLAGAS = {
   cogollero: { nombre: 'Gusano cogollero', vida: 30,  vel: 1.9,  oro: 4,  dano: 1, radio: 12, vuela: false },
   tizon:     { nombre: 'Tizón',            vida: 110, vel: 0.75, oro: 8,  dano: 2, radio: 17, vuela: false },
   chapulin:  { nombre: 'Chapulín',         vida: 55,  vel: 1.35, oro: 7,  dano: 1, radio: 14, vuela: true  },
+  reina:     { nombre: 'Gusano Madre',     vida: 1300, vel: 0.45, oro: 80, dano: 6, radio: 30, vuela: false },
 };
 
 // ---------- Tipos de defensas ----------
@@ -267,7 +269,7 @@ const OLEADAS = [
   { cogollero: 18, tizon: 9, chapulin: 9, separacion: 0.6 },
   { cogollero: 20, tizon: 11, chapulin: 11, separacion: 0.55 },
   { cogollero: 24, tizon: 13, chapulin: 13, separacion: 0.5 },
-  { cogollero: 26, tizon: 18, chapulin: 14, separacion: 0.45 },
+  { cogollero: 26, tizon: 15, chapulin: 14, separacion: 0.45, reina: 1 },
 ];
 
 /* =====================================================================
@@ -420,6 +422,7 @@ const SFX = {
   oleada:    () => { tono(330, 0.12, 'square', 0.05); tono(440, 0.12, 'square', 0.05, null, 0.12); tono(660, 0.2, 'square', 0.05, null, 0.24); },
   victoria:  () => [523, 659, 784, 1047].forEach((f, i) => tono(f, 0.25, 'triangle', 0.08, null, i * 0.15)),
   derrota:   () => [400, 330, 260, 180].forEach((f, i) => tono(f, 0.3, 'sawtooth', 0.06, null, i * 0.2)),
+  division:  () => { tono(300, 0.2, 'sawtooth', 0.07, 700); ruido(0.3, 0.05); },
 };
 
 /* =====================================================================
@@ -626,6 +629,12 @@ function eliminarPlaga(plaga) {
   const colores = { cogollero: '#8fbf3a', tizon: '#6b4f3a', chapulin: '#5fd068', reina: '#b35fd0' };
   explosionParticulas(plaga.x, plaga.y, colores[plaga.tipo], plaga.tipo === 'reina' ? 40 : 12, 140);
   SFX.muerte();
+  // El Gusano Madre se divide en 4 gusanos cogolleros al morir.
+  if (plaga.tipo === 'reina') {
+    for (let i = 0; i < 4; i++) crearPlaga('cogollero', Math.max(0, plaga.d - i * 18));
+    mostrarAviso('¡El Gusano Madre se partió en 4!');
+    SFX.division();
+  }
 }
 
 function impactar(pr) {
@@ -984,6 +993,14 @@ function dibujarPlaga(p) {
     ctx.beginPath(); ctx.arc(r * 0.5, -r * 0.45, r * 0.38, 0, Math.PI * 2); ctx.arc(r * 0.5, r * 0.45, r * 0.38, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#111';
     ctx.beginPath(); ctx.arc(r * 0.65, -r * 0.45, r * 0.18, 0, Math.PI * 2); ctx.arc(r * 0.65, r * 0.45, r * 0.18, 0, Math.PI * 2); ctx.fill();
+    if (p.tipo === 'reina') {
+      // corona
+      ctx.fillStyle = '#f5c542';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.6, -r * 1.1); ctx.lineTo(-r * 0.6, -r * 1.9); ctx.lineTo(-r * 0.2, -r * 1.4);
+      ctx.lineTo(r * 0.1, -r * 2.1); ctx.lineTo(r * 0.4, -r * 1.4); ctx.lineTo(r * 0.8, -r * 1.9); ctx.lineTo(r * 0.8, -r * 1.1);
+      ctx.closePath(); ctx.fill();
+    }
   } else if (p.tipo === 'tizon') {
     // Mancha de hongo que palpita
     const pulso = 1 + Math.sin(t * 3) * 0.06;
